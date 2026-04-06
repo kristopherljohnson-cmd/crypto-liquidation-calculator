@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Crypto Liquidation Calculator</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;font-size:14px;background:#f5f5f3;color:#1a1a1a;min-height:100vh;padding:24px 16px}
+h1{font-size:20px;font-weight:600;margin-bottom:4px}
+.sub{color:#666;font-size:13px;margin-bottom:20px}
+.tabs{display:flex;border-bottom:1.5px solid #ddd;margin-bottom:20px;gap:0}
+.tab{padding:8px 20px;font-size:13px;cursor:pointer;background:none;border:none;border-bottom:2.5px solid transparent;color:#888;font-weight:500;transition:color .15s}
+.tab.active{color:#1a1a1a;border-bottom-color:#1a1a1a}
+.tab:hover{color:#1a1a1a}
+.panel{display:none}.panel.active{display:block}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{background:#f0ede8;padding:8px 10px;text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#666;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #eee;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafaf8}
+.card{background:#fff;border-radius:10px;border:1px solid #e5e5e0;padding:16px;margin-bottom:16px;overflow-x:auto}
+.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:600}
+.long{background:#e8f5e9;color:#2e7d32}
+.short{background:#fdecea;color:#c62828}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.mono{font-family:monospace;font-size:12px;color:#1565c0}
+.note{background:#f7f6f2;border-radius:8px;padding:10px 14px;font-size:12px;color:#666;margin-top:14px;line-height:1.6}
+.note strong{color:#444}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.field label{display:block;font-size:11px;color:#888;margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.field input,.field select{width:100%;padding:7px 10px;border:1px solid #ddd;border-radius:7px;font-size:13px;background:#fff;color:#1a1a1a;outline:none}
+.field input:focus,.field select:focus{border-color:#888}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.metric{background:#f7f6f2;border-radius:8px;padding:12px 14px}
+.metric .mlabel{font-size:11px;color:#888;margin-bottom:4px;font-weight:600;text-transform:uppercase}
+.metric .mval{font-size:20px;font-weight:600;color:#1a1a1a}
+.metric.highlight .mval{color:#c62828}
+.metric.highlight-g .mval{color:#2e7d32}
+.formula-box{background:#f0f4ff;border-radius:8px;padding:10px 14px;font-size:12px;color:#1a3a8f;margin-top:14px;font-family:monospace}
+.formula-box strong{color:#0d2570;font-family:system-ui,sans-serif;font-size:11px;text-transform:uppercase;letter-spacing:.04em;display:block;margin-bottom:4px}
+</style>
+</head>
+<body>
+<h1>Crypto Liquidation Calculator</h1>
+<p class="sub">Formulas, worked examples &amp; live calculator — Binance · Bybit · OKX</p>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('examples')">Examples</button>
+  <button class="tab" onclick="showTab('formulas')">Formulas</button>
+  <button class="tab" onclick="showTab('calculator')">Calculator</button>
+</div>
+
+<!-- EXAMPLES -->
+<div id="tab-examples" class="panel active">
+  <div class="card">
+    <p style="font-size:12px;color:#888;margin-bottom:12px">9 worked examples · MMR = 0.50% · Distance = |Entry − Liquidation Price|</p>
+    <div style="overflow-x:auto">
+    <table id="examples-table">
+      <thead>
+        <tr>
+          <th>Exchange</th><th>Scenario</th><th>Mode</th><th>Side</th>
+          <th>Entry</th><th>Leverage</th><th>Wallet Bal.</th><th>Pos. Size</th>
+          <th>Init. Margin</th><th>Maint. Margin</th><th>Liq. Price</th><th>Distance $</th><th>Distance %</th>
+        </tr>
+      </thead>
+      <tbody id="examples-body"></tbody>
+    </table>
+    </div>
+  </div>
+  <div class="note"><strong>Notes:</strong> All examples use MMR = 0.50%. Funding fees, partial liquidation, and tiered MMR for large positions are not included. Cross margin examples assume a single active position.</div>
+</div>
+
+<!-- FORMULAS -->
+<div id="tab-formulas" class="panel">
+  <div class="card">
+    <p style="font-size:12px;color:#888;margin-bottom:12px">Simplified formulas. Exact calculations use tiered MMR from each exchange's risk table.</p>
+    <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr><th>Exchange</th><th>Mode</th><th>Long formula</th><th>Short formula</th><th>Notes</th></tr>
+      </thead>
+      <tbody id="formula-body"></tbody>
+    </table>
+    </div>
+  </div>
+  <div class="note">
+    <strong>Variable reference:</strong><br>
+    EP = Entry Price &nbsp;·&nbsp; PS = Position Size (coins) &nbsp;·&nbsp; Lev = Leverage &nbsp;·&nbsp; MMR = Maintenance Margin Rate<br>
+    IM = EP × PS / Lev &nbsp;·&nbsp; MM = EP × PS × MMR &nbsp;·&nbsp; WB = Wallet Balance
+  </div>
+</div>
+
+<!-- CALCULATOR -->
+<div id="tab-calculator" class="panel">
+  <div class="card">
+    <div class="grid">
+      <div class="field"><label>Exchange</label>
+        <select id="c-exchange" onchange="calc()">
+          <option>Binance</option><option>Bybit</option><option>OKX</option>
+        </select>
+      </div>
+      <div class="field"><label>Margin Mode</label>
+        <select id="c-mode" onchange="calc()">
+          <option>Isolated</option><option>Cross</option>
+        </select>
+      </div>
+      <div class="field"><label>Direction</label>
+        <select id="c-side" onchange="calc()">
+          <option>Long</option><option>Short</option>
+        </select>
+      </div>
+      <div class="field"><label>Entry Price ($)</label>
+        <input type="number" id="c-entry" value="65000" oninput="calc()">
+      </div>
+      <div class="field"><label>Leverage</label>
+        <input type="number" id="c-lev" value="20" oninput="calc()">
+      </div>
+      <div class="field"><label>Wallet Balance ($)</label>
+        <input type="number" id="c-wb" value="3250" oninput="calc()">
+      </div>
+      <div class="field"><label>Position Size (coins)</label>
+        <input type="number" id="c-ps" value="1" oninput="calc()">
+      </div>
+      <div class="field"><label>MMR (e.g. 0.005 = 0.5%)</label>
+        <input type="number" id="c-mmr" value="0.005" step="0.001" oninput="calc()">
+      </div>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <div class="formula-box" id="formula-used"></div>
+  </div>
+  <div class="note">Cross margin assumes a single open position. Actual liquidation price will vary with tiered MMR and multiple open positions.</div>
+</div>
+
+<script>
+const DOTS = {Binance:"#F0B90B",Bybit:"#F7A600",OKX:"#1E6FFF"};
+
+const FORMULAS = [
+  {ex:"Binance",mode:"Isolated",long:"EP × (1 − 1/Lev + MMR)",short:"EP × (1 + 1/Lev − MMR)",note:"EP=Entry, Lev=Leverage, MMR=Maint. Margin Rate"},
+  {ex:"Binance",mode:"Cross",long:"EP − (WB + IM − MM) / PS",short:"EP + (WB + IM − MM) / PS",note:"WB=Wallet Bal, IM=Init. Margin, MM=Maint. Margin, PS=Pos. Size"},
+  {ex:"Bybit",mode:"Isolated",long:"EP − (IM − MM) / PS",short:"EP + (IM − MM) / PS",note:"IM = EP×PS/Lev, MM = EP×PS×MMR"},
+  {ex:"Bybit",mode:"Cross",long:"EP − (WB + IM − MM) / PS",short:"EP + (WB + IM − MM) / PS",note:"LP shifts dynamically as shared wallet balance changes"},
+  {ex:"OKX",mode:"Isolated",long:"EP × (1 − 1/Lev + MMR)",short:"EP × (1 + 1/Lev − MMR)",note:"Same form as Binance isolated; exact calc uses tiered MMR"},
+  {ex:"OKX",mode:"Cross",long:"EP − (WB + IM − MM) / PS",short:"EP + (WB + IM − MM) / PS",note:"Triggered when maintenance margin ratio ≤ 100%"},
+];
+
+const EXAMPLES = [
+  {ex:"Binance",mode:"Isolated",side:"Long", label:"BTC Long 20x",   entry:65000,lev:20, wb:3250, ps:1,  mmr:.005},
+  {ex:"Binance",mode:"Isolated",side:"Short",label:"BTC Short 20x",  entry:65000,lev:20, wb:3250, ps:1,  mmr:.005},
+  {ex:"Binance",mode:"Cross",   side:"Long", label:"BTC Long 10x (Cross)",entry:65000,lev:10,wb:10000,ps:1,mmr:.005},
+  {ex:"Bybit",  mode:"Isolated",side:"Long", label:"ETH Long 50x",   entry:3200, lev:50, wb:64,   ps:1,  mmr:.005},
+  {ex:"Bybit",  mode:"Isolated",side:"Short",label:"ETH Short 50x",  entry:3200, lev:50, wb:64,   ps:1,  mmr:.005},
+  {ex:"Bybit",  mode:"Cross",   side:"Long", label:"ETH Long 10x (Cross)",entry:3200,lev:10,wb:5000,ps:2,mmr:.005},
+  {ex:"OKX",    mode:"Isolated",side:"Long", label:"SOL Long 25x",   entry:150,  lev:25, wb:6,    ps:10, mmr:.005},
+  {ex:"OKX",    mode:"Isolated",side:"Short",label:"SOL Short 25x",  entry:150,  lev:25, wb:6,    ps:10, mmr:.005},
+  {ex:"OKX",    mode:"Cross",   side:"Short",label:"SOL Short 10x (Cross)",entry:150,lev:10,wb:2000,ps:10,mmr:.005},
+];
+
+function calcLP(ex,mode,side,entry,lev,wb,ps,mmr){
+  const imr=1/lev, im=entry*ps*imr, mm=entry*ps*mmr;
+  const isLong=side==="Long";
+  if(mode==="Isolated"){
+    if(ex==="Bybit") return isLong ? entry-(im-mm)/ps : entry+(im-mm)/ps;
+    return isLong ? entry*(1-imr+mmr) : entry*(1+imr-mmr);
+  } else {
+    const sust=(wb+im-mm);
+    return isLong ? entry-sust/ps : entry+sust/ps;
+  }
+}
+
+function fmt(n,d=2){return isNaN(n)?"—":n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d})}
+
+// Build formula table
+const fb=document.getElementById("formula-body");
+FORMULAS.forEach((r,i)=>{
+  const tr=document.createElement("tr");
+  tr.style.background=i%2?"#fafaf8":"";
+  tr.innerHTML=`
+    <td><span class="dot" style="background:${DOTS[r.ex]}"></span>${r.ex}</td>
+    <td style="color:#888">${r.mode}</td>
+    <td class="mono" style="color:#1565c0">${r.long}</td>
+    <td class="mono" style="color:#b71c1c">${r.short}</td>
+    <td style="font-size:11.5px;color:#888">${r.note}</td>`;
+  fb.appendChild(tr);
+});
+
+// Build examples table
+const eb=document.getElementById("examples-body");
+EXAMPLES.forEach((r,i)=>{
+  const lp=calcLP(r.ex,r.mode,r.side,r.entry,r.lev,r.wb,r.ps,r.mmr);
+  const im=r.entry*r.ps/r.lev, mm=r.entry*r.ps*r.mmr;
+  const dist=Math.abs(r.entry-lp);
+  const distPct=(dist/r.entry*100).toFixed(2);
+  const isLong=r.side==="Long";
+  const distColor=isLong?"#c62828":"#2e7d32";
+  const tr=document.createElement("tr");
+  tr.innerHTML=`
+    <td><span class="dot" style="background:${DOTS[r.ex]}"></span>${r.ex}</td>
+    <td style="color:#666;font-size:12px">${r.label}</td>
+    <td>${r.mode}</td>
+    <td><span class="badge ${isLong?"long":"short"}">${r.side}</span></td>
+    <td>$${fmt(r.entry)}</td>
+    <td>${r.lev}x</td>
+    <td>$${fmt(r.wb)}</td>
+    <td>${r.ps}</td>
+    <td style="color:#888">$${fmt(im)}</td>
+    <td style="color:#888">$${fmt(mm)}</td>
+    <td style="font-weight:600">$${fmt(lp)}</td>
+    <td style="color:${distColor};font-weight:600">$${fmt(dist)}</td>
+    <td style="color:${distColor};font-weight:600">${distPct}%</td>`;
+  eb.appendChild(tr);
+});
+
+// Calculator
+function calc(){
+  const ex=document.getElementById("c-exchange").value;
+  const mode=document.getElementById("c-mode").value;
+  const side=document.getElementById("c-side").value;
+  const entry=parseFloat(document.getElementById("c-entry").value)||0;
+  const lev=parseFloat(document.getElementById("c-lev").value)||1;
+  const wb=parseFloat(document.getElementById("c-wb").value)||0;
+  const ps=parseFloat(document.getElementById("c-ps").value)||1;
+  const mmr=parseFloat(document.getElementById("c-mmr").value)||0.005;
+
+  const im=entry*ps/lev, mm=entry*ps*mmr;
+  const lp=calcLP(ex,mode,side,entry,lev,wb,ps,mmr);
+  const dist=Math.abs(entry-lp);
+  const distPct=(dist/entry*100).toFixed(2);
+  const isLong=side==="Long";
+
+  const metrics=[
+    {l:"Exchange",v:ex},
+    {l:"Direction",v:`<span class="badge ${isLong?"long":"short"}">${side}</span>`},
+    {l:"Entry Price",v:"$"+fmt(entry)},
+    {l:"Initial Margin",v:"$"+fmt(im)},
+    {l:"Maint. Margin",v:"$"+fmt(mm)},
+    {l:"Liquidation Price",v:"$"+fmt(lp),cls:isLong?"highlight":"highlight-g"},
+    {l:"Distance ($)",v:"$"+fmt(dist),cls:isLong?"highlight":"highlight-g"},
+    {l:"Distance (%)",v:distPct+"%",cls:isLong?"highlight":"highlight-g"},
+  ];
+
+  document.getElementById("metrics").innerHTML=metrics.map(m=>
+    `<div class="metric ${m.cls||''}"><div class="mlabel">${m.l}</div><div class="mval">${m.v}</div></div>`
+  ).join("");
+
+  let formulaStr="";
+  if(mode==="Isolated"){
+    if(ex==="Bybit") formulaStr=isLong?"LP = EP − (IM − MM) / PS":"LP = EP + (IM − MM) / PS";
+    else formulaStr=isLong?"LP = EP × (1 − 1/Lev + MMR)":"LP = EP × (1 + 1/Lev − MMR)";
+  } else {
+    formulaStr=isLong?"LP = EP − (WB + IM − MM) / PS":"LP = EP + (WB + IM − MM) / PS";
+  }
+
+  document.getElementById("formula-used").innerHTML=
+    `<strong>Formula used — ${ex} · ${mode} · ${side}</strong>${formulaStr}`;
+}
+
+function showTab(name){
+  document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+  document.getElementById("tab-"+name).classList.add("active");
+  event.target.classList.add("active");
+}
+
+calc();
+</script>
+</body>
+</html>
